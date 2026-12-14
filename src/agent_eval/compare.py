@@ -59,7 +59,12 @@ def gate(
     reasons: list[str] = []
     if candidate.pass_at_1 < min_pass_at_1:
         reasons.append(f"pass@1 {candidate.pass_at_1:.2f} is below the minimum {min_pass_at_1:.2f}")
-    if baseline is not None:
+    if baseline is not None and baseline.judge_model != candidate.judge_model:
+        reasons.append(
+            f"baseline judge ({baseline.judge_model}) differs from candidate judge "
+            f"({candidate.judge_model}): rubric cases are not comparable"
+        )
+    elif baseline is not None:
         comparison = compare(baseline, candidate, tolerance=tolerance)
         if len(comparison.regressions) > max_regressions:
             listed = ", ".join(

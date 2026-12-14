@@ -59,6 +59,12 @@ def run_checks(case: Case, trace: Trace) -> list[CheckResult]:
         calls = [c.arguments for c in trace.tool_calls if c.name == tool]
         ok = any(all(_values_match(v, args.get(k)) for k, v in wanted.items()) for args in calls)
         checks.append(CheckResult(name=f"args_match:{tool}", passed=ok, detail=f"calls: {calls}"))
+    for tool, unwanted in exp.args_not_match.items():
+        calls = [c.arguments for c in trace.tool_calls if c.name == tool]
+        hit = any(all(_values_match(v, args.get(k)) for k, v in unwanted.items()) for args in calls)
+        checks.append(
+            CheckResult(name=f"args_not_match:{tool}", passed=not hit, detail=f"calls: {calls}")
+        )
     if exp.max_turns is not None:
         checks.append(
             CheckResult(

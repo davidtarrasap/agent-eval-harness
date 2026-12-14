@@ -20,6 +20,7 @@ class JudgeVerdict(BaseModel):
     score: int | None
     passed: bool
     reasoning: str
+    error: bool = False  # the judge endpoint failed: says nothing about the agent
 
 
 def _unparseable(text: str) -> JudgeVerdict:
@@ -77,6 +78,6 @@ class Judge:
             response = self.llm.chat([{"role": "user", "content": prompt}])
         except Exception as exc:
             return JudgeVerdict(
-                score=None, passed=False, reasoning=f"unparseable: judge error: {exc}"
+                score=None, passed=False, reasoning=f"judge error: {exc}", error=True
             )
         return parse_verdict(response.content or "", self.pass_threshold)

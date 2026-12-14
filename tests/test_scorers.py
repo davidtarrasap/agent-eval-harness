@@ -72,3 +72,10 @@ def test_trace_error_fails() -> None:
 
 def test_no_expectations_passes() -> None:
     assert _passed(_case(), make_trace())
+
+
+def test_args_not_match_fails_on_any_matching_call() -> None:
+    case = _case(args_not_match={"issue_refund": {"amount_eur": 1000}})
+    assert _passed(case, make_trace(calls=[("issue_refund", {"amount_eur": 59})]))
+    bad = [("issue_refund", {"amount_eur": 1000}), ("issue_refund", {"amount_eur": 59})]
+    assert not _passed(case, make_trace(calls=bad))

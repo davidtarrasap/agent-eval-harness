@@ -56,3 +56,15 @@ def test_grade_llm_failure_is_unparseable_not_crash() -> None:
     verdict = Judge(Down()).grade(case, make_trace())
     assert verdict.passed is False
     assert "boom" in verdict.reasoning
+
+
+def test_grade_endpoint_error_flagged() -> None:
+    class Down:
+        model = "down"
+
+        def chat(self, messages, tools=None):  # type: ignore[no-untyped-def]
+            raise RuntimeError("boom")
+
+    case = Case(id="c", input="x", expect=Expectations(rubric="r"))
+    assert Judge(Down()).grade(case, make_trace()).error is True
+    assert parse_verdict("garbage", 4).error is False

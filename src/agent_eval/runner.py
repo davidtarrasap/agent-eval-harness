@@ -19,6 +19,8 @@ class Attempt(BaseModel):
     checks: list[CheckResult]
     verdict: JudgeVerdict | None = None
     passed: bool
+    # Rubric case run without a judge: `passed` reflects the deterministic checks only.
+    pending_judge: bool = False
 
 
 class CaseResult(BaseModel):
@@ -67,6 +69,10 @@ class RunResult(BaseModel):
         return mean(a.trace.latency_s for a in self.attempts) if self.cases else 0.0
 
     @property
+    def pending_judge(self) -> int:
+        return sum(a.pending_judge for a in self.attempts)
+
+    @property
     def total_tokens(self) -> int:
         return sum(a.trace.usage.total for a in self.attempts)
 
@@ -75,11 +81,15 @@ class RunResult(BaseModel):
         return {t: mean(c.pass_rate for c in self.cases if t in c.tags) for t in tags}
 
 
+class JudgeUnavailableError(RuntimeError):
+    """The judge endpoint failed: grading results would say nothing about the agent."""
+
+
 def _run_attempt(
-    agent: Agent, case: Case, judge: Grader | None, judge_all: bool = False
+    agent_factory: Callable[[], Agent], case: Case, judge: Grader | None, judge_all: bool = False
 ) -> Attempt:
     try:
-        trace = agent.run(case.input)
+        trace = agent_factory().run(case.input)
     except Exception as exc:
         trace = Trace(final_answer="", error=f"agent_exception: {exc}")
     checks = run_checks(case, trace)
@@ -89,10 +99,13 @@ def _run_attempt(
     # judge_all also grades failed attempts, to build a balanced calibration sample.
     if case.expect.rubric and judge is not None and (deterministic_ok or judge_all):
         verdict = judge.grade(case, trace)
+    pending = bool(case.expect.rubric) and judge is None and deterministic_ok
     passed = deterministic_ok and (
         case.expect.rubric is None or judge is None or bool(verdict and verdict.passed)
     )
-    return Attempt(trace=trace, checks=checks, verdict=verdict, passed=passed)
+    return Attempt(
+        trace=trace, checks=checks, verdict=verdict, passed=passed, pending_judge=pending
+    )
 
 
 def run_suite(
@@ -107,10 +120,24 @@ def run_suite(
     judge_model: str | None = None,
     judge_all: bool = False,
     progress: Callable[[str], None] | None = None,
+    checkpoint: Callable[[RunResult], None] | None = None,
 ) -> RunResult:
     results: list[CaseResult] = []
+
+    def snapshot() -> RunResult:
+        return RunResult(
+            name=name,
+            agent_spec=agent_spec,
+            model=model,
+            judge_model=judge_model if judge else None,
+            created_at=started,
+            repeats=repeats,
+            cases=list(results),
+        )
+
+    started = datetime.now(UTC)
     for case in cases:
-        attempts = [_run_attempt(agent_factory(), case, judge, judge_all) for _ in range(repeats)]
+        attempts = [_run_attempt(agent_factory, case, judge, judge_all) for _ in range(repeats)]
         result = CaseResult(
             case_id=case.id,
             input=case.input,
@@ -121,15 +148,9 @@ def run_suite(
         results.append(result)
         if progress:
             progress(f"{case.id}: {sum(a.passed for a in attempts)}/{repeats} passed")
-    return RunResult(
-        name=name,
-        agent_spec=agent_spec,
-        model=model,
-        judge_model=judge_model if judge else None,
-        created_at=datetime.now(UTC),
-        repeats=repeats,
-        cases=results,
-    )
+        if checkpoint:  # long runs survive a crash or Ctrl-C with everything done so far
+            checkpoint(snapshot())
+    return snapshot()
 
 
 def judge_run(
@@ -149,8 +170,12 @@ def judge_run(
             continue
         for attempt in result.attempts:
             deterministic_ok = all(c.passed for c in attempt.checks)
+            attempt.verdict = None
             if deterministic_ok or judge_all:
                 attempt.verdict = judge.grade(case, attempt.trace)
+                if attempt.verdict.error:
+                    raise JudgeUnavailableError(attempt.verdict.reasoning)
+            attempt.pending_judge = False
             attempt.passed = deterministic_ok and bool(attempt.verdict and attempt.verdict.passed)
     judged.judge_model = judge_model
     return judged

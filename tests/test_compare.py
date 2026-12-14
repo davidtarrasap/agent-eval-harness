@@ -45,3 +45,11 @@ def test_gate_tolerance_absorbs_single_flaky_attempt() -> None:
     baseline = make_run("a", {"x": [T, T, T]})
     candidate = make_run("b", {"x": [T, T, F]})
     assert gate(candidate, min_pass_at_1=0.5, baseline=baseline, tolerance=0.34).ok is True
+
+
+def test_gate_refuses_baseline_with_different_judge() -> None:
+    baseline = make_run("a", {"x": [T]})
+    baseline.judge_model = "qwen3.5"
+    result = gate(make_run("b", {"x": [T]}), min_pass_at_1=0.0, baseline=baseline)
+    assert result.ok is False
+    assert "judge" in result.reasons[0]

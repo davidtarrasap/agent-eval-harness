@@ -12,7 +12,14 @@ from agent_eval.compare import compare, gate
 from agent_eval.judge import Judge, format_transcript
 from agent_eval.llm import client_from_env
 from agent_eval.report import render_report
-from agent_eval.runner import RunResult, judge_run, load_run, run_suite, save_run
+from agent_eval.runner import (
+    JudgeUnavailableError,
+    RunResult,
+    judge_run,
+    load_run,
+    run_suite,
+    save_run,
+)
 
 app = typer.Typer(
     help="Evaluate LLM agents: run case suites, compare runs, gate CI.", no_args_is_help=True
@@ -31,6 +38,7 @@ def _summary(run: RunResult) -> str:
         f"{run.name}: pass@1 {run.pass_at_1:.0%} · pass^{run.repeats} {run.pass_hat_k:.0%} · "
         f"{len(run.cases)} cases · mean {run.mean_turns:.1f} turns, {run.mean_latency_s:.1f}s · "
         f"{run.total_tokens:,} tokens"
+        + (f" · {run.pending_judge} attempts awaiting `evals judge`" if run.pending_judge else "")
     )
 
 
@@ -58,6 +66,7 @@ def run(
     model = getattr(getattr(probe, "llm", None), "model", "unknown")
     grader = Judge(client_from_env("JUDGE")) if judge else None
     run_name = name or cases.stem
+    path = out or Path("runs") / f"{run_name}.json"
     result = run_suite(
         factory,
         selected,
@@ -68,9 +77,9 @@ def run(
         agent_spec=agent,
         model=model,
         judge_model=grader.llm.model if grader else None,
-        progress=lambda line: typer.echo(f"  {line}"),
+        progress=lambda line: typer.echo(f"  {line}", nl=True),
+        checkpoint=lambda partial: save_run(partial, path),
     )
-    path = out or Path("runs") / f"{run_name}.json"
     save_run(result, path)
     typer.echo(_summary(result))
     typer.echo(f"saved {path}")
@@ -93,7 +102,13 @@ def judge_cmd(
         typer.secho(f"error: {exc}", fg="red", err=True)
         raise typer.Exit(2) from exc
     grader = Judge(client_from_env("JUDGE"))
-    judged = judge_run(result, selected, grader, judge_all=judge_all, judge_model=grader.llm.model)
+    try:
+        judged = judge_run(
+            result, selected, grader, judge_all=judge_all, judge_model=grader.llm.model
+        )
+    except JudgeUnavailableError as exc:
+        typer.secho(f"error: judge unavailable, nothing saved: {exc}", fg="red", err=True)
+        raise typer.Exit(1) from exc
     path = out or run_path
     save_run(judged, path)
     typer.echo(_summary(judged))

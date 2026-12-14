@@ -60,7 +60,8 @@ Every command: `evals run | judge | compare | report | gate | label | calibrate`
 ```
 
 Available expectations: `output_contains`, `output_not_contains`, `must_call`, `must_not_call`,
-`call_order` (subsequence), `args_match` (any call matches; numbers within 0.01), `max_turns`,
+`call_order` (subsequence), `args_match` (any call matches; numbers within 0.01),
+`args_not_match` (no call may match), `max_turns`,
 `rubric` (LLM judge, 1-5, pass at 4). Unknown keys are rejected, so a typo cannot silently
 disable a check.
 
@@ -80,7 +81,7 @@ See [docs/architecture.md](docs/architecture.md) for the diagram. The main decis
   and the judge model never compete for 8 GB of VRAM.
 - **Runs are JSON files.** Reports, comparisons and gates are pure functions over them, so CI
   needs no service and every published number links to the raw traces in `runs/`.
-- **Tests never touch the network.** 80 unit tests run against a scripted fake LLM.
+- **Tests never touch the network.** 87 unit tests run against a scripted fake LLM.
 
 ## How it compares
 

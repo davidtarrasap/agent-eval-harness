@@ -1,22 +1,25 @@
 #!/usr/bin/env sh
-# Reproduces the published results (about 2-3 hours on an RTX 4070 Laptop GPU).
-# Two phases per run, so the agent and the judge never share the GPU: agent first, judge after.
+# Reproduces the published results (about 3-4 hours on an RTX 4070 Laptop GPU).
+# Two phases, so the agent and the judge never share the GPU: agent runs first, judge after.
+# Runs are checkpointed after every case (runs/*.json).
 set -e
+export PYTHONUNBUFFERED=1
 CASES=cases/support.yaml
 AGENT=support_agent.agent:make_agent
 
-run() {  # name, agent spec, agent model
-  AGENT_MODEL="$3" uv run evals run --agent "$2" --cases "$CASES" --repeats 3 --no-judge --name "$1"
+run() {  # name, agent spec, reasoning effort ("" = model default, i.e. thinking on)
+  AGENT_MODEL=qwen3-8b-8k AGENT_REASONING_EFFORT="$3" \
+    uv run evals run --agent "$2" --cases "$CASES" --repeats 3 --no-judge --name "$1"
 }
 
-run v1-qwen3-8b "$AGENT" qwen3-8b-8k
-run v2-qwen3-8b "$AGENT?prompt_version=v2_skip_checks" qwen3-8b-8k
-run v1-qwen3.5-9b "$AGENT" qwen3.5-9b-8k
+run v1-think "$AGENT" ""
+run v1-no-think "$AGENT" none
+run v2-think "$AGENT?prompt_version=v2_skip_checks" ""
 
-uv run evals judge runs/v1-qwen3-8b.json --cases "$CASES" --judge-all
-uv run evals judge runs/v2-qwen3-8b.json --cases "$CASES"
-uv run evals judge runs/v1-qwen3.5-9b.json --cases "$CASES"
+uv run evals judge runs/v1-think.json --cases "$CASES" --judge-all
+uv run evals judge runs/v1-no-think.json --cases "$CASES"
+uv run evals judge runs/v2-think.json --cases "$CASES"
 
-uv run evals report runs/v1-qwen3-8b.json --out reports/v1-qwen3-8b.html
-uv run evals report runs/v2-qwen3-8b.json --baseline runs/v1-qwen3-8b.json --out reports/v1-vs-v2.html
-uv run evals report runs/v1-qwen3.5-9b.json --baseline runs/v1-qwen3-8b.json --out reports/qwen3-vs-qwen3.5.html
+uv run evals report runs/v1-think.json --out reports/v1-think.html
+uv run evals report runs/v1-no-think.json --baseline runs/v1-think.json --out reports/think-vs-no-think.html
+uv run evals report runs/v2-think.json --baseline runs/v1-think.json --out reports/v1-vs-v2.html

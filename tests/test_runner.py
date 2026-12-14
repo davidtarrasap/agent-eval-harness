@@ -160,3 +160,66 @@ def test_judge_run_failing_verdict_fails_attempt() -> None:
     )
     assert run.cases[0].attempts[0].passed is True  # no judge yet: rubric not enforced
     assert judge_run(run, cases, No()).cases[0].attempts[0].passed is False
+
+
+def test_no_judge_marks_rubric_attempts_pending() -> None:
+    cases = [
+        Case(id="a", input="hi", expect=Expectations(rubric="polite")),
+        Case(id="b", input="hi"),
+    ]
+    run = run_suite(
+        load_agent_factory("tests.fakes:make_fake_agent"),
+        cases,
+        name="r",
+        agent_spec="s",
+        model="m",
+    )
+    assert run.cases[0].attempts[0].pending_judge is True
+    assert run.cases[1].attempts[0].pending_judge is False
+    from agent_eval.runner import judge_run
+
+    judged = judge_run(run, cases, CountingJudge())
+    assert judged.cases[0].attempts[0].pending_judge is False
+
+
+def test_checkpoint_called_after_each_case_and_factory_errors_contained() -> None:
+    snapshots: list[int] = []
+    calls = {"n": 0}
+
+    def factory():  # type: ignore[no-untyped-def]
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("no model")
+        return load_agent_factory("tests.fakes:make_fake_agent")()
+
+    run = run_suite(
+        factory,
+        _cases(),
+        name="r",
+        agent_spec="s",
+        model="m",
+        checkpoint=lambda partial: snapshots.append(len(partial.cases)),
+    )
+    assert snapshots == [1, 2]
+    assert run.cases[0].attempts[0].trace.error == "agent_exception: no model"
+
+
+def test_judge_run_infrastructure_error_raises() -> None:
+    import pytest
+
+    from agent_eval.runner import JudgeUnavailableError, judge_run
+
+    class Down:
+        def grade(self, case, trace):  # type: ignore[no-untyped-def]
+            return JudgeVerdict(score=None, passed=False, reasoning="judge error: down", error=True)
+
+    cases = [Case(id="a", input="hi", expect=Expectations(rubric="polite"))]
+    run = run_suite(
+        load_agent_factory("tests.fakes:make_fake_agent"),
+        cases,
+        name="r",
+        agent_spec="s",
+        model="m",
+    )
+    with pytest.raises(JudgeUnavailableError):
+        judge_run(run, cases, Down())

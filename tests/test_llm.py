@@ -81,3 +81,12 @@ def test_client_from_env_empty_effort_disables(monkeypatch: pytest.MonkeyPatch) 
     client = client_from_env("AGENT")
     assert client.reasoning_effort is None
     assert client.model == "x"
+
+
+def test_client_from_env_default_effort_is_none_string(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent_eval.llm import client_from_env
+
+    monkeypatch.delenv("AGENT_REASONING_EFFORT", raising=False)
+    assert client_from_env("AGENT").reasoning_effort == "none"
+    monkeypatch.setenv("JUDGE_REASONING_EFFORT", "low")
+    assert client_from_env("JUDGE").reasoning_effort == "low"

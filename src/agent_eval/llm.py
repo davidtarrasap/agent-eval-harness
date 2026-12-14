@@ -123,4 +123,11 @@ def client_from_env(prefix: Literal["AGENT", "JUDGE"]) -> OpenAICompatClient:
     def get(key: str) -> str:
         return os.environ.get(f"{prefix}_{key}") or defaults[key]
 
-    return OpenAICompatClient(base_url=get("BASE_URL"), model=get("MODEL"), api_key=get("API_KEY"))
+    # An explicitly empty *_REASONING_EFFORT disables the parameter (for providers that reject it).
+    effort = os.environ.get(f"{prefix}_REASONING_EFFORT", defaults["REASONING_EFFORT"])
+    return OpenAICompatClient(
+        base_url=get("BASE_URL"),
+        model=get("MODEL"),
+        api_key=get("API_KEY"),
+        reasoning_effort=effort or None,
+    )

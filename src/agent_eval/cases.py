@@ -16,6 +16,7 @@ class Expectations(BaseModel):
     must_not_call: list[str] = Field(default_factory=list)
     call_order: list[str] = Field(default_factory=list)
     args_match: dict[str, dict[str, Any]] = Field(default_factory=dict)
+    args_not_match: dict[str, dict[str, Any]] = Field(default_factory=dict)
     max_turns: int | None = None
     rubric: str | None = None
 

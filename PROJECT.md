@@ -53,4 +53,9 @@ David delegó todas las decisiones mientras sean gratis.
 
 ## Estado
 
-- 14-12-2026: proyecto definido. Siguiente paso: cerrar las decisiones abiertas y escribir `PLAN.md`.
+- 14-12-2026: proyecto definido, decisiones cerradas y `PLAN.md` escrito.
+- 14-12-2026: **tareas 1–10 hechas** (80 tests, ruff y pyright limpios). Código en `src/agent_eval` (harness) y `src/support_agent` (agente de ejemplo); 31 casos en `cases/support.yaml`; CI en `.github/workflows/ci.yml`; borrador del README con huecos `RESULTS_PLACEHOLDER` y `WHAT_BROKE_PLACEHOLDER`.
+- Modelos locales: `qwen3-8b-8k` (agente) y `qwen3.5-9b-8k` (juez), variantes de 8k de contexto creadas con `scripts/setup_models.sh` para que quepan al 100 % en la GPU. Con `reasoning_effort=none`, unos 8 s por turno.
+- **En curso (tarea 11):** `scripts/benchmark.sh` (3 ejecuciones × 31 casos × 3 repeticiones, más juez e informes). Después: rellenar los resultados del README, generar el baseline smoke con `qwen3:1.7b` (el modelo del CI) y hacer la captura del informe para `docs/report.png`.
+- **Pendiente de David:** etiquetar unos 60 intentos (`uv run evals label runs/v1-qwen3-8b.json --out labels/david.jsonl`) para calibrar el juez. No inventar etiquetas.
+- Registro detallado de decisiones (rulings) en `.superpowers/sdd/PLAN/progress.md` (ignorado por git).

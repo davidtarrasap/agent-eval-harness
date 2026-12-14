@@ -56,3 +56,28 @@ def test_openai_compat_bad_arguments_json(monkeypatch: pytest.MonkeyPatch) -> No
     client = _client_returning(monkeypatch, "{oops")
     response = client.chat([{"role": "user", "content": "hi"}])
     assert response.tool_calls[0].arguments == {"__raw__": "{oops"}
+
+
+def test_reasoning_effort_forwarded(monkeypatch: pytest.MonkeyPatch) -> None:
+    seen: dict = {}
+    client = OpenAICompatClient(
+        base_url="http://localhost:1/v1", model="m", reasoning_effort="none"
+    )
+
+    def create(**kwargs: object) -> SimpleNamespace:
+        seen.update(kwargs)
+        return _fake_completion("{}")
+
+    monkeypatch.setattr(client._client.chat.completions, "create", create)
+    client.chat([{"role": "user", "content": "hi"}])
+    assert seen["reasoning_effort"] == "none"
+
+
+def test_client_from_env_empty_effort_disables(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agent_eval.llm import client_from_env
+
+    monkeypatch.setenv("AGENT_REASONING_EFFORT", "")
+    monkeypatch.setenv("AGENT_MODEL", "x")
+    client = client_from_env("AGENT")
+    assert client.reasoning_effort is None
+    assert client.model == "x"

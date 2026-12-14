@@ -10,8 +10,18 @@ from pydantic import BaseModel, Field
 from agent_eval.trace import ToolCall, Usage
 
 DEFAULTS: dict[str, dict[str, str]] = {
-    "AGENT": {"BASE_URL": "http://localhost:11434/v1", "MODEL": "qwen3:8b", "API_KEY": "ollama"},
-    "JUDGE": {"BASE_URL": "http://localhost:11434/v1", "MODEL": "qwen3.5:9b", "API_KEY": "ollama"},
+    "AGENT": {
+        "BASE_URL": "http://localhost:11434/v1",
+        "MODEL": "qwen3-8b-8k",
+        "API_KEY": "ollama",
+        "REASONING_EFFORT": "none",
+    },
+    "JUDGE": {
+        "BASE_URL": "http://localhost:11434/v1",
+        "MODEL": "qwen3.5:9b",
+        "API_KEY": "ollama",
+        "REASONING_EFFORT": "none",
+    },
 }
 
 
@@ -61,10 +71,17 @@ class OpenAICompatClient:
     """Any OpenAI-compatible chat endpoint: Ollama, OpenRouter, NVIDIA NIM, vLLM..."""
 
     def __init__(
-        self, base_url: str, model: str, api_key: str = "ollama", temperature: float = 0.0
+        self,
+        base_url: str,
+        model: str,
+        api_key: str = "ollama",
+        temperature: float = 0.0,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.model = model
         self.temperature = temperature
+        # "none" turns off thinking on reasoning models served by Ollama (Qwen3): ~8x faster.
+        self.reasoning_effort = reasoning_effort
         self._client = OpenAI(base_url=base_url, api_key=api_key, timeout=300.0, max_retries=2)
 
     def chat(
@@ -77,6 +94,8 @@ class OpenAICompatClient:
         }
         if tools:
             kwargs["tools"] = tools
+        if self.reasoning_effort:
+            kwargs["reasoning_effort"] = self.reasoning_effort
         completion = self._client.chat.completions.create(**kwargs)
         message = completion.choices[0].message
         tool_calls = [

@@ -18,7 +18,7 @@ DEFAULTS: dict[str, dict[str, str]] = {
     },
     "JUDGE": {
         "BASE_URL": "http://localhost:11434/v1",
-        "MODEL": "qwen3.5:9b",
+        "MODEL": "qwen3.5-9b-8k",
         "API_KEY": "ollama",
         "REASONING_EFFORT": "none",
     },

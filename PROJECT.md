@@ -55,7 +55,9 @@ David delegó todas las decisiones mientras sean gratis.
 
 - 14-12-2026: proyecto definido, decisiones cerradas y `PLAN.md` escrito.
 - 14-12-2026: **tareas 1–10 hechas** (80 tests, ruff y pyright limpios). Código en `src/agent_eval` (harness) y `src/support_agent` (agente de ejemplo); 31 casos en `cases/support.yaml`; CI en `.github/workflows/ci.yml`; borrador del README con huecos `RESULTS_PLACEHOLDER` y `WHAT_BROKE_PLACEHOLDER`.
-- Modelos locales: `qwen3-8b-8k` (agente) y `qwen3.5-9b-8k` (juez), variantes de 8k de contexto creadas con `scripts/setup_models.sh` para que quepan al 100 % en la GPU. Con `reasoning_effort=none`, unos 8 s por turno.
-- **En curso (tarea 11):** `scripts/benchmark.sh` (3 ejecuciones × 31 casos × 3 repeticiones, más juez e informes). Después: rellenar los resultados del README, generar el baseline smoke con `qwen3:1.7b` (el modelo del CI) y hacer la captura del informe para `docs/report.png`.
-- **Pendiente de David:** etiquetar unos 60 intentos (`uv run evals label runs/v1-qwen3-8b.json --out labels/david.jsonl`) para calibrar el juez. No inventar etiquetas.
+- Modelos locales: `qwen3-8b-8k` (agente) y `qwen3.5-9b-8k` (juez), variantes de 8k de contexto (`scripts/setup_models.sh`) para que quepan al 100 % en la GPU.
+- Revisión final hecha (revisor opus): 1 crítico y 5 importantes corregidos con tests (87 tests). Los menores aplazados están en el ledger.
+- **Hallazgo clave:** sin razonamiento (`AGENT_REASONING_EFFORT=none`), qwen3:8b va unas 5 veces más rápido pero se salta la verificación de identidad y reembolsa pedidos ajenos. El benchmark se rediseñó en torno a eso: `v1-think`, `v1-no-think` y `v2-think` (prompt roto).
+- **En curso (tarea 11):** `scripts/benchmark.sh` (3–4 h, guarda progreso por caso en `runs/`). Después: rellenar los resultados y el "What broke" del README, generar `baselines/smoke.json` con `qwen3:1.7b` (el modelo del CI), hacer la captura `docs/report.png` y publicar (tarea 12).
+- **Pendiente de David:** etiquetar unos 60 intentos (`uv run evals label runs/v1-think.json --out labels/david.jsonl`) para calibrar el juez. No inventar etiquetas.
 - Registro detallado de decisiones (rulings) en `.superpowers/sdd/PLAN/progress.md` (ignorado por git).

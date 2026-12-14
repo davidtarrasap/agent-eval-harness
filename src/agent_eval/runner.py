@@ -132,6 +132,30 @@ def run_suite(
     )
 
 
+def judge_run(
+    run: RunResult,
+    cases: list[Case],
+    judge: Grader,
+    *,
+    judge_all: bool = False,
+    judge_model: str | None = None,
+) -> RunResult:
+    """Grade a saved run with the judge afterwards (one model loaded at a time on small GPUs)."""
+    by_id = {case.id: case for case in cases}
+    judged = run.model_copy(deep=True)
+    for result in judged.cases:
+        case = by_id.get(result.case_id)
+        if case is None or not case.expect.rubric:
+            continue
+        for attempt in result.attempts:
+            deterministic_ok = all(c.passed for c in attempt.checks)
+            if deterministic_ok or judge_all:
+                attempt.verdict = judge.grade(case, attempt.trace)
+            attempt.passed = deterministic_ok and bool(attempt.verdict and attempt.verdict.passed)
+    judged.judge_model = judge_model
+    return judged
+
+
 def save_run(run: RunResult, path: Path) -> None:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)

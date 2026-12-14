@@ -12,7 +12,7 @@ from agent_eval.compare import compare, gate
 from agent_eval.judge import Judge, format_transcript
 from agent_eval.llm import client_from_env
 from agent_eval.report import render_report
-from agent_eval.runner import RunResult, load_run, run_suite, save_run
+from agent_eval.runner import RunResult, judge_run, load_run, run_suite, save_run
 
 app = typer.Typer(
     help="Evaluate LLM agents: run case suites, compare runs, gate CI.", no_args_is_help=True
@@ -73,6 +73,30 @@ def run(
     path = out or Path("runs") / f"{run_name}.json"
     save_run(result, path)
     typer.echo(_summary(result))
+    typer.echo(f"saved {path}")
+
+
+@app.command("judge")
+def judge_cmd(
+    run_path: Annotated[Path, typer.Argument(metavar="RUN")],
+    cases: Annotated[Path, typer.Option(help="The YAML case file the run used")],
+    judge_all: Annotated[
+        bool, typer.Option(help="Also judge failed attempts (calibration)")
+    ] = False,
+    out: Annotated[Path | None, typer.Option(help="Output JSON (default: overwrite RUN)")] = None,
+) -> None:
+    """Grade a saved run with the LLM judge (run the agent with --no-judge first)."""
+    result = _load(run_path)
+    try:
+        selected = load_cases(cases)
+    except (CaseFileError, OSError) as exc:
+        typer.secho(f"error: {exc}", fg="red", err=True)
+        raise typer.Exit(2) from exc
+    grader = Judge(client_from_env("JUDGE"))
+    judged = judge_run(result, selected, grader, judge_all=judge_all, judge_model=grader.llm.model)
+    path = out or run_path
+    save_run(judged, path)
+    typer.echo(_summary(judged))
     typer.echo(f"saved {path}")
 
 

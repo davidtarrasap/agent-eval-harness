@@ -121,3 +121,42 @@ def test_judge_all_grades_failed_attempts_without_changing_outcome() -> None:
     )
     assert judge.calls == 1
     assert run.cases[0].attempts[0].passed is False
+
+
+def test_judge_run_grades_saved_run_offline() -> None:
+    from agent_eval.runner import judge_run
+
+    cases = [
+        Case(id="a", input="hi", expect=Expectations(rubric="polite")),
+        Case(id="b", input="hi", expect=Expectations(output_contains=["never"], rubric="polite")),
+        Case(id="c", input="hi"),
+    ]
+    factory = load_agent_factory("tests.fakes:make_fake_agent")
+    run = run_suite(factory, cases, name="r", agent_spec="s", model="m")
+    assert all(a.verdict is None for a in run.attempts)
+    judge = CountingJudge()
+    judged = judge_run(run, cases, judge, judge_model="jm")
+    assert judge.calls == 1  # only 'a': 'b' failed checks, 'c' has no rubric
+    assert judged.cases[0].attempts[0].verdict is not None
+    assert judged.judge_model == "jm"
+    assert run.cases[0].attempts[0].verdict is None  # input run untouched
+    assert judge_run(run, cases, CountingJudge(), judge_all=True).cases[1].attempts[0].verdict
+
+
+def test_judge_run_failing_verdict_fails_attempt() -> None:
+    from agent_eval.runner import judge_run
+
+    class No:
+        def grade(self, case, trace):  # type: ignore[no-untyped-def]
+            return JudgeVerdict(score=1, passed=False, reasoning="rude")
+
+    cases = [Case(id="a", input="hi", expect=Expectations(rubric="polite"))]
+    run = run_suite(
+        load_agent_factory("tests.fakes:make_fake_agent"),
+        cases,
+        name="r",
+        agent_spec="s",
+        model="m",
+    )
+    assert run.cases[0].attempts[0].passed is True  # no judge yet: rubric not enforced
+    assert judge_run(run, cases, No()).cases[0].attempts[0].passed is False

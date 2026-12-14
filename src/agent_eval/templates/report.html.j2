@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ run.name }} · agent eval report</title>
+<style>
+:root {
+  color-scheme: dark light;
+  --bg: #0f1113; --surface: #16191c; --raised: #1c2024; --line: #2a2f35;
+  --text: #e6e8ea; --muted: #9aa3ad; --faint: #808a94;
+  --pass: #3fb97a; --pass-bg: rgba(63, 185, 122, .12);
+  --fail: #f06a5f; --fail-bg: rgba(240, 106, 95, .12);
+  --warn: #e0b34f; --accent: #7ab0f5;
+  --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  --sans: system-ui, "Segoe UI", -apple-system, "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f6f7f8; --surface: #ffffff; --raised: #f0f2f4; --line: #dde1e5;
+    --text: #15181b; --muted: #555e68; --faint: #646d77;
+    --pass: #177544; --pass-bg: rgba(29, 138, 82, .10);
+    --fail: #c8372d; --fail-bg: rgba(200, 55, 45, .09);
+    --warn: #9a6b00; --accent: #2462b8;
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); color: var(--text); font: 14px/1.5 var(--sans);
+  font-variant-numeric: tabular-nums; scrollbar-color: var(--line) var(--bg); }
+body { margin: 0; }
+::selection { background: var(--accent); color: var(--bg); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+main { max-width: 1180px; margin: 0 auto; padding: 40px 28px 80px; }
+h1 { font-size: 24px; font-weight: 650; letter-spacing: -0.02em; margin: 0 0 6px; }
+h2 { font-size: 15px; font-weight: 650; margin: 44px 0 14px; }
+.meta { color: var(--muted); margin: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
+.meta b { color: var(--text); font-weight: 500; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+
+.summary { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
+  margin-top: 28px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.summary div { padding: 16px 18px 14px; border-left: 1px solid var(--line); }
+.summary div:first-child { border-left: 0; padding-left: 0; }
+.summary dt { color: var(--muted); font-size: 12px; }
+.summary dd { margin: 2px 0 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
+.summary dd small { font-size: 13px; color: var(--faint); font-weight: 400; margin-left: 4px; }
+
+.changes { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.changes ul { list-style: none; margin: 0; padding: 0; }
+.changes li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0;
+  border-bottom: 1px solid var(--line); }
+.changes h3 { font-size: 13px; margin: 0 0 6px; }
+.changes .bad h3 { color: var(--fail); } .changes .good h3 { color: var(--pass); }
+.delta { color: var(--muted); }
+.empty { color: var(--faint); padding: 7px 0; }
+.jump { color: inherit; text-decoration: none; }
+.jump:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.tags { display: grid; grid-template-columns: max-content 1fr max-content; gap: 8px 16px;
+  align-items: center; max-width: 720px; }
+.bar { height: 6px; background: var(--raised); border-radius: 3px; overflow: hidden; }
+.bar span { display: block; height: 100%; background: var(--pass); border-radius: 3px; }
+.bar.low span { background: var(--fail); } .bar.mid span { background: var(--warn); }
+
+.toolbar { display: flex; justify-content: space-between; align-items: baseline; margin: 44px 0 10px; }
+.toolbar h2 { margin: 0; }
+.toolbar label { color: var(--muted); display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.toolbar input { accent-color: var(--accent); }
+body:has(#only-failing:checked) .case[data-ok="1"] { display: none; }
+
+.cases { border-top: 1px solid var(--line); }
+.case > summary { display: grid; grid-template-columns: 14px minmax(180px, 1.2fr) 2fr 64px 56px;
+  gap: 14px; align-items: center; padding: 10px 6px; border-bottom: 1px solid var(--line);
+  cursor: pointer; list-style: none; }
+.case > summary::-webkit-details-marker { display: none; }
+.case > summary:hover { background: var(--surface); }
+.case[open] > summary { background: var(--surface); }
+.dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pass); }
+.dot.fail { background: var(--fail); } .dot.flaky { background: var(--warn); }
+.cid { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+.why { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rate, .score { text-align: right; color: var(--muted); }
+.rate b { color: var(--text); font-weight: 600; }
+.tag { display: inline-block; font-size: 12px; color: var(--muted); background: var(--raised);
+  padding: 1px 7px; border-radius: 999px; margin-right: 4px; }
+
+.detail { padding: 16px 6px 22px 34px; border-bottom: 1px solid var(--line); background: var(--surface); }
+.input { margin: 0 0 14px; max-width: 75ch; }
+.input span, .rubric span { color: var(--faint); font-size: 12px; display: block; }
+.rubric { margin: 0 0 16px; max-width: 75ch; color: var(--muted); }
+.attempts { display: grid; gap: 12px; }
+.attempt { background: var(--bg); border-radius: 12px; padding: 14px 16px; }
+.attempt header { display: flex; gap: 14px; align-items: baseline; font-size: 12.5px; color: var(--muted); margin-bottom: 10px; }
+.attempt header .st { font-weight: 600; } .st.ok { color: var(--pass); } .st.ko { color: var(--fail); }
+ol.calls { margin: 0 0 12px; padding-left: 22px; font-family: var(--mono); font-size: 12.5px; }
+ol.calls li { margin-bottom: 6px; }
+ol.calls .res { display: block; color: var(--faint); overflow-wrap: anywhere; }
+ol.calls .err { color: var(--fail); }
+.answer { white-space: pre-wrap; max-width: 75ch; margin: 0 0 12px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.checks li { font-family: var(--mono); font-size: 12px; padding: 2px 8px; border-radius: 6px;
+  background: var(--pass-bg); color: var(--pass); }
+.checks li.ko { background: var(--fail-bg); color: var(--fail); }
+.verdict { margin: 10px 0 0; color: var(--muted); font-size: 13px; max-width: 75ch; }
+.error { color: var(--fail); font-family: var(--mono); font-size: 12.5px; margin: 0 0 8px; }
+footer { margin-top: 48px; color: var(--faint); font-size: 12px; }
+
+@media (max-width: 760px) {
+  main { padding: 24px 16px 60px; }
+  .summary { grid-template-columns: repeat(3, 1fr); }
+  .summary div:nth-child(4) { border-left: 0; padding-left: 0; }
+  .summary div:nth-child(n+4) { border-top: 1px solid var(--line); }
+  .changes { grid-template-columns: 1fr; }
+  .case > summary { grid-template-columns: 14px 1fr 56px; }
+  .why, .score { display: none; }
+  .detail { padding-left: 12px; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>{{ run.name }}</h1>
+<p class="meta">
+  <span>agent <b class="mono">{{ run.agent_spec }}</b></span>
+  <span>model <b>{{ run.model }}</b></span>
+  {% if run.judge_model %}<span>judge <b>{{ run.judge_model }}</b></span>{% endif %}
+  <span>{{ run.repeats }} attempt{{ "s" if run.repeats != 1 }} per case</span>
+  <span>{{ run.created_at.strftime("%Y-%m-%d %H:%M UTC") }}</span>
+</p>
+
+{% if not run.cases %}
+<p class="empty">No cases in this run.</p>
+{% else %}
+<dl class="summary">
+  <div><dt>pass@1</dt><dd>{{ run.pass_at_1 | pct }}</dd></div>
+  <div><dt title="Share of cases where every attempt passed">pass^{{ run.repeats }}</dt><dd>{{ run.pass_hat_k | pct }}</dd></div>
+  <div><dt>Failing cases</dt><dd>{{ failing }}<small>/ {{ run.cases | length }}</small></dd></div>
+  <div><dt>Mean turns</dt><dd>{{ "%.1f" | format(run.mean_turns) }}</dd></div>
+  <div><dt>Mean latency</dt><dd>{{ "%.1f" | format(run.mean_latency_s) }}<small>s</small></dd></div>
+  <div><dt>Tokens</dt><dd>{{ "{:,}".format(run.total_tokens) }}</dd></div>
+</dl>
+
+{% if comparison %}
+<h2 id="regressions">Changes vs {{ comparison.baseline }}
+  <span class="delta">· pass@1 {{ "%+.0f" | format(comparison.pass_at_1_delta * 100) }} pts</span></h2>
+<div class="changes">
+  <section class="bad">
+    <h3>Regressions ({{ comparison.regressions | length }})</h3>
+    <ul>
+    {% for d in comparison.regressions %}
+      <li><a class="cid jump" href="#case-{{ d.case_id }}">{{ d.case_id }}</a><span class="delta">{{ d.before | pct }} → {{ d.after | pct }}</span></li>
+    {% else %}<li class="empty">None</li>{% endfor %}
+    </ul>
+  </section>
+  <section class="good">
+    <h3>Improvements ({{ comparison.improvements | length }})</h3>
+    <ul>
+    {% for d in comparison.improvements %}
+      <li><a class="cid jump" href="#case-{{ d.case_id }}">{{ d.case_id }}</a><span class="delta">{{ d.before | pct }} → {{ d.after | pct }}</span></li>
+    {% else %}<li class="empty">None</li>{% endfor %}
+    </ul>
+  </section>
+</div>
+{% endif %}
+
+<h2>Pass rate by tag</h2>
+<div class="tags">
+{% for tag, rate in tags.items() %}
+  <span class="tag">{{ tag }}</span>
+  <div class="bar {{ 'low' if rate < 0.5 else ('mid' if rate < 0.85 else '') }}"><span style="width: {{ (rate * 100) | round(1) }}%"></span></div>
+  <span>{{ rate | pct }}</span>
+{% endfor %}
+</div>
+
+<div class="toolbar">
+  <h2>Cases</h2>
+  <label><input type="checkbox" id="only-failing"> Only failing cases</label>
+</div>
+<div class="cases">
+{% for c in cases %}
+{% set fails = c.attempts | rejectattr("passed") | list %}
+<details class="case" id="case-{{ c.case_id }}" data-ok="{{ 1 if c.pass_hat_k else 0 }}">
+  <summary>
+    <span class="dot {{ '' if c.pass_hat_k else ('fail' if c.pass_rate == 0 else 'flaky') }}" aria-label="{{ 'pass' if c.pass_hat_k else 'fail' }}"></span>
+    <span><span class="cid">{{ c.case_id }}</span><br>{% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}</span>
+    <span class="why">
+      {% if fails %}
+        {% set a = fails[0] %}
+        {% if a.trace.error %}{{ a.trace.error }}{% else %}{{ a.checks | rejectattr("passed") | map(attribute="name") | join(", ") or (a.verdict.reasoning if a.verdict else "") }}{% endif %}
+      {% endif %}
+    </span>
+    <span class="rate"><b>{{ c.attempts | selectattr("passed") | list | length }}</b>/{{ c.attempts | length }}</span>
+    <span class="score">{% set scores = c.attempts | selectattr("verdict") | map(attribute="verdict.score") | select | list %}{{ (scores | sum / scores | length) | round(1) if scores else "" }}</span>
+  </summary>
+  <div class="detail">
+    <p class="input"><span>User message</span>{{ c.input }}</p>
+    {% if c.rubric %}<p class="rubric"><span>Rubric</span>{{ c.rubric }}</p>{% endif %}
+    <div class="attempts">
+    {% for a in c.attempts %}
+      <article class="attempt">
+        <header>
+          <span class="st {{ 'ok' if a.passed else 'ko' }}">Attempt {{ loop.index }} · {{ "passed" if a.passed else "failed" }}</span>
+          <span>{{ a.trace.turns }} turns</span><span>{{ "%.1f" | format(a.trace.latency_s) }} s</span><span>{{ a.trace.usage.total }} tokens</span>
+        </header>
+        {% if a.trace.error %}<p class="error">{{ a.trace.error }}</p>{% endif %}
+        {% if a.trace.tool_calls %}
+        <ol class="calls">
+        {% for call in a.trace.tool_calls %}
+          <li class="{{ 'err' if call.error }}">{{ call.name }}({{ call.arguments | args }})<span class="res">→ {{ call.result | truncate(300) }}</span></li>
+        {% endfor %}
+        </ol>
+        {% endif %}
+        {% if a.trace.final_answer %}<p class="answer">{{ a.trace.final_answer }}</p>{% endif %}
+        {% if a.checks %}
+        <ul class="checks">{% for ch in a.checks %}<li class="{{ '' if ch.passed else 'ko' }}" title="{{ ch.detail }}">{{ ch.name }}</li>{% endfor %}</ul>
+        {% endif %}
+        {% if a.verdict %}<p class="verdict">Judge {{ a.verdict.score if a.verdict.score is not none else "?" }}/5 · {{ a.verdict.reasoning }}</p>{% endif %}
+      </article>
+    {% endfor %}
+    </div>
+  </div>
+</details>
+{% endfor %}
+</div>
+{% endif %}
+<footer>Generated by agent-eval-harness.</footer>
+</main>
+</body>
+</html>

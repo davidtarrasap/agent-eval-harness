@@ -24,7 +24,7 @@ demo never shows that. This harness turns agent behaviour into numbers you can t
 
 ## Results
 
-RESULTS_PLACEHOLDER
+_Benchmark in progress: results will be published here (three configurations × 31 cases × 3 attempts on a local qwen3:8b)._
 
 ## Quickstart
 
@@ -96,7 +96,7 @@ show every decision behind an agent eval.
 
 ## What broke and how I fixed it
 
-WHAT_BROKE_PLACEHOLDER
+_Coming with the results._
 
 ## Limitations
 

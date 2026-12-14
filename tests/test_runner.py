@@ -104,3 +104,20 @@ def test_progress_callback() -> None:
     factory = load_agent_factory("tests.fakes:make_fake_agent")
     run_suite(factory, _cases(), name="r", agent_spec="s", model="m", progress=seen.append)
     assert len(seen) == 2
+
+
+def test_judge_all_grades_failed_attempts_without_changing_outcome() -> None:
+    judge = CountingJudge()
+    expect = Expectations(output_contains=["never"], rubric="polite")
+    factory = load_agent_factory("tests.fakes:make_fake_agent")
+    run = run_suite(
+        factory,
+        [Case(id="a", input="hi", expect=expect)],
+        judge=judge,
+        judge_all=True,
+        name="r",
+        agent_spec="s",
+        model="m",
+    )
+    assert judge.calls == 1
+    assert run.cases[0].attempts[0].passed is False

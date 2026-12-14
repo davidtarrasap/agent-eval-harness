@@ -75,7 +75,9 @@ class RunResult(BaseModel):
         return {t: mean(c.pass_rate for c in self.cases if t in c.tags) for t in tags}
 
 
-def _run_attempt(agent: Agent, case: Case, judge: Grader | None) -> Attempt:
+def _run_attempt(
+    agent: Agent, case: Case, judge: Grader | None, judge_all: bool = False
+) -> Attempt:
     try:
         trace = agent.run(case.input)
     except Exception as exc:
@@ -84,7 +86,8 @@ def _run_attempt(agent: Agent, case: Case, judge: Grader | None) -> Attempt:
     deterministic_ok = all(c.passed for c in checks)
     verdict = None
     # The judge only runs when the cheap checks pass: a failed attempt needs no second opinion.
-    if case.expect.rubric and judge is not None and deterministic_ok:
+    # judge_all also grades failed attempts, to build a balanced calibration sample.
+    if case.expect.rubric and judge is not None and (deterministic_ok or judge_all):
         verdict = judge.grade(case, trace)
     passed = deterministic_ok and (
         case.expect.rubric is None or judge is None or bool(verdict and verdict.passed)
@@ -102,11 +105,12 @@ def run_suite(
     agent_spec: str,
     model: str,
     judge_model: str | None = None,
+    judge_all: bool = False,
     progress: Callable[[str], None] | None = None,
 ) -> RunResult:
     results: list[CaseResult] = []
     for case in cases:
-        attempts = [_run_attempt(agent_factory(), case, judge) for _ in range(repeats)]
+        attempts = [_run_attempt(agent_factory(), case, judge, judge_all) for _ in range(repeats)]
         result = CaseResult(
             case_id=case.id,
             input=case.input,

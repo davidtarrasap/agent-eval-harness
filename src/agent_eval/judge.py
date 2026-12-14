@@ -3,6 +3,7 @@
 import json
 import re
 from importlib import resources
+from typing import Protocol
 
 from pydantic import BaseModel
 
@@ -51,6 +52,10 @@ def format_transcript(trace: Trace) -> str:
             f"{i}. {call.name}({json.dumps(call.arguments, ensure_ascii=False)}) -> {result}"
         )
     return "\n".join(lines)
+
+
+class Grader(Protocol):
+    def grade(self, case: Case, trace: Trace) -> JudgeVerdict: ...
 
 
 class Judge:

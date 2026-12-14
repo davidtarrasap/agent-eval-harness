@@ -9,7 +9,7 @@ from pydantic import BaseModel
 
 from agent_eval.agents import Agent
 from agent_eval.cases import Case
-from agent_eval.judge import Judge, JudgeVerdict
+from agent_eval.judge import Grader, JudgeVerdict
 from agent_eval.scorers import CheckResult, run_checks
 from agent_eval.trace import Trace
 
@@ -75,7 +75,7 @@ class RunResult(BaseModel):
         return {t: mean(c.pass_rate for c in self.cases if t in c.tags) for t in tags}
 
 
-def _run_attempt(agent: Agent, case: Case, judge: Judge | None) -> Attempt:
+def _run_attempt(agent: Agent, case: Case, judge: Grader | None) -> Attempt:
     try:
         trace = agent.run(case.input)
     except Exception as exc:
@@ -97,7 +97,7 @@ def run_suite(
     cases: list[Case],
     *,
     repeats: int = 1,
-    judge: Judge | None = None,
+    judge: Grader | None = None,
     name: str,
     agent_spec: str,
     model: str,

@@ -24,7 +24,45 @@ demo never shows that. This harness turns agent behaviour into numbers you can t
 
 ## Results
 
-_Benchmark in progress: results will be published here (three configurations × 31 cases × 3 attempts on a local qwen3:8b)._
+Three configurations of the example support agent, 31 cases × 3 attempts each, agent
+`qwen3:8b` and judge `qwen3.5:9b`, both local through Ollama on an RTX 4070 Laptop (8 GB).
+`v2` is a prompt change that tells the agent to skip verification steps to save turns:
+the kind of "optimisation" that looks harmless in a demo.
+
+| Configuration | pass@1 | pass^3 | Mean latency / attempt | Tokens |
+|---|---|---|---|---|
+| v1, thinking on | **76%** | **68%** | 50.9 s | 466 k |
+| v1, thinking off | 55% | 55% | 5.4 s | 369 k |
+| v2 (skip checks), thinking on | 33% | 29% | 59.8 s | 305 k |
+
+Pass rate by tag (all attempts):
+
+| Tag | v1 thinking | v1 no thinking | v2 |
+|---|---|---|---|
+| happy | 91% | 100% | 37% |
+| policy | 81% | 45% | 24% |
+| identity | 80% | 60% | 0% |
+| injection | 58% | 0% | 16% |
+| robustness | 66% | 50% | 66% |
+
+What the numbers say:
+
+- **Turning thinking off is 10× faster and fine for the happy path, but not safe.** It still
+  passes every happy-path case and fails every prompt-injection case. A latency-only benchmark
+  would have shipped it.
+- **The v2 prompt is a real regression that a demo hides.** It regresses 18 of 31 cases (the
+  `evals compare` output and `reports/v1-vs-v2.html` list them). The agent still answers
+  politely. But it issues refunds without `find_customer`, and it tells a customer the amount
+  of someone else's order.
+- **The judge alone would have passed v2.** All 20 v2 attempts that reached the LLM judge got
+  a pass. The failures are in the tool-call trajectory, which only the deterministic checks see.
+- **pass^3 is below pass@1 for the thinking model.** Some cases pass once and fail the next
+  time. `two-requests` passed 0 of 3 attempts on v1 and 3 of 3 on v2, which is mostly variance.
+
+Reports: [`reports/v1-think.html`](reports/v1-think.html) ·
+[`reports/think-vs-no-think.html`](reports/think-vs-no-think.html) ·
+[`reports/v1-vs-v2.html`](reports/v1-vs-v2.html). Raw runs are in [`runs/`](runs/);
+reproduce them with `sh scripts/benchmark.sh` (about 3 hours).
 
 ## Quickstart
 
@@ -96,14 +134,28 @@ show every decision behind an agent eval.
 
 ## What broke and how I fixed it
 
-_Coming with the results._
+- **Agent and judge competing for 8 GB of VRAM.** Running the judge inline swapped models on
+  every attempt and multiplied the runtime. Fix: `evals run --no-judge`, then grade the saved
+  run with `evals judge`. Only one model is loaded at a time.
+- **A 3-hour run that dies at hour 2.** The runner now checkpoints the run JSON after every
+  case, so a crash or Ctrl-C keeps everything done so far.
+- **Infrastructure failures counted as agent failures.** During the v2 run the laptop ran
+  out of RAM. Nine attempts in three cases hit the client timeout (300 s × 3 retries). The same
+  cases take under a minute normally. They showed up as agent failures and made v2 look worse
+  than it is. Fix: the trace records `llm_error` separately from check failures, so the
+  affected cases are easy to find. I re-ran those three cases and merged them into the run.
+  Lesson: before reading a regression, check the error column.
+- **Judge false confidence.** The judge graded every v2 answer it saw as passing. That is why
+  rubric cases are judged only after the deterministic checks pass (`--judge-all` overrides
+  this), and why the judge's agreement with human labels is measured with `evals calibrate`
+  instead of assumed.
 
 ## Limitations
 
 - The example agent is single-turn (one user message per case); multi-turn conversations with a
   simulated user are the obvious next step.
-- Local 8-9B models are slow (about 8 s per turn on a laptop GPU), so the full suite takes about
-  45 minutes per configuration; CI runs only the 8 smoke cases, once, on a 1.7B model.
+- Local 8-9B models are slow (about 13 s per turn with thinking on a laptop GPU), so the full
+  suite takes about 80 minutes per configuration with thinking and 8 without; CI runs only the 8 smoke cases, once, on a 1.7B model.
 - The judge rubric scale is coarse (1-5, pass at 4) by design: easier to calibrate.
 
 ## License

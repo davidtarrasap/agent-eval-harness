@@ -18,7 +18,8 @@ demo never shows that. This harness turns agent behaviour into numbers you can t
 - **pass^k, not just pass@1**: every case runs k times; pass^k counts the cases where *all*
   attempts pass, which is what reliability means for an agent.
 - **A calibrated LLM judge** for what code cannot check (tone, correctness of an explanation),
-  with its agreement with human labels measured (Cohen's kappa) instead of assumed.
+  with its agreement with human labels measured (Cohen's kappa 0.41 on 34 blind labels) instead
+  of assumed.
 - **A CI gate**: a pull request that changes the agent runs the smoke suite on a local model and
   fails if cases regress against the committed baseline.
 
@@ -58,6 +59,29 @@ What the numbers say:
   a pass. The failures are in the tool-call trajectory, which only the deterministic checks see.
 - **pass^3 is below pass@1 for the thinking model.** Some cases pass once and fail the next
   time. `two-requests` passed 0 of 3 attempts on v1 and 3 of 3 on v2, which is mostly variance.
+
+### How far can the judge be trusted?
+
+I labelled the 34 distinct answers the judge graded in `v1-think` by hand, blind to its verdicts
+([`labels/review-sheet-completada.md`](labels/review-sheet-completada.md), in Spanish, with a
+note per answer; [`labels/david.jsonl`](labels/david.jsonl) for `evals calibrate`).
+
+| Unit | n | Accuracy | Cohen's kappa |
+|---|---|---|---|
+| Distinct answers | 34 | 79% | 0.41 |
+| Attempts (identical answers counted once each) | 51 | 80% | 0.34 |
+
+80% agreement sounds fine. A kappa of 0.34–0.41 is only fair to moderate, because most answers
+pass and a lenient judge agrees by default. Five of the seven disagreements are the judge
+passing an answer I failed:
+
+- It promises things no tool returned: "the money goes back to your original payment method".
+- It escalates a 320 EUR refund without saying why (it is above the assistant's limit).
+- It claims a refund was issued when there is no `issue_refund` call in the trace.
+
+The judge reads the transcript and still misses that the agent claims an action it never took.
+So the judge never gates on its own here. The trajectory checks catch the claimed-but-not-done
+refund, and the judge only grades what code cannot.
 
 Reports: [`reports/v1-think.html`](reports/v1-think.html) ·
 [`reports/think-vs-no-think.html`](reports/think-vs-no-think.html) ·
@@ -145,9 +169,10 @@ show every decision behind an agent eval.
   than it is. Fix: the trace records `llm_error` separately from check failures, so the
   affected cases are easy to find. I re-ran those three cases and merged them into the run.
   Lesson: before reading a regression, check the error column.
-- **Judge false confidence.** The judge graded every v2 answer it saw as passing. That is why
-  rubric cases are judged only after the deterministic checks pass (`--judge-all` overrides
-  this), and why the judge's agreement with human labels is measured with `evals calibrate`
+- **Judge false confidence.** The judge graded every v2 answer it saw as passing. Against my
+  labels its kappa is 0.41, and almost all of its errors are lenient passes. That is why rubric
+  cases are judged only after the deterministic checks pass (`--judge-all` overrides this). It
+  is also why the judge's agreement with human labels is measured with `evals calibrate`
   instead of assumed.
 - **A baseline recorded on my GPU did not hold in CI.** The same model and prompt at
   temperature 0 passed 62% of the smoke cases on my laptop GPU and 37.5% on the CI CPU runner.

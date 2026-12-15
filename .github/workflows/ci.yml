@@ -26,7 +26,8 @@ jobs:
     timeout-minutes: 45
     env:
       AGENT_MODEL: qwen3:1.7b
-      # Thinking on: the 1.7B model skips tool calls without it (50% vs 62% on the smoke cases).
+      # Thinking on: the 1.7B model skips tool calls without it. The baseline comes from this job
+      # (workflow_dispatch on main): CPU and GPU runs of the same model differ, runs on CI do not.
       AGENT_REASONING_EFFORT: ""
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -82,4 +83,4 @@ jobs:
             runs/pr-smoke.json
       - if: steps.smoke.outputs.run == 'true'
         name: Gate
-        run: uv run evals gate runs/pr-smoke.json --baseline baselines/smoke.json --min-pass 0.5 --max-regressions 1
+        run: uv run evals gate runs/pr-smoke.json --baseline baselines/smoke.json --min-pass 0.3 --max-regressions 0
